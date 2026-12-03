@@ -142,7 +142,7 @@
 
 <script>
 // URL de tu Worker de Cloudflare (la obtienes al desplegarlo). REEMPLAZAR:
-const WORKER_URL = 'https://TU-WORKER.TU-USUARIO.workers.dev';
+const WORKER_URL = 'https://lomalort-checkout.marcosponce1986.workers.dev';
 
 // Función para generar las rutas automáticas estándar
 const itemImgs = (folder, fileBase, total) => 
@@ -176,7 +176,7 @@ const C = {
 };
 
 const MAX_QTY = 10;
-let cur = 'Accessories';
+let curTab = 'Accessories';
 
 // Carrito: [{ id, qty }]. Se ignoran carritos viejos guardados con el formato anterior.
 let cart = [];
@@ -205,9 +205,9 @@ function moveSlide(btn, dir) {
 }
 
 function r() {
-  tb.innerHTML = Object.keys(C).map(c => `<button class="${c === cur ? 'on' : ''}" data-c="${c}">${c}</button>`).join('');
+  tb.innerHTML = Object.keys(C).map(c => `<button class="${c === curTab ? 'on' : ''}" data-c="${c}">${c}</button>`).join('');
   
-  pd.innerHTML = C[cur].map(([id, name, price, list]) => {
+  pd.innerHTML = C[curTab].map(([id, name, price, list]) => {
     const multi = list.length > 1;
     return `
       <article class="card">
@@ -322,7 +322,7 @@ async function checkoutCart() {
 
 tb.onclick = e => {
   if (e.target.dataset.c) {
-    cur = e.target.dataset.c;
+    curTab = e.target.dataset.c;
     r();
   }
 };
