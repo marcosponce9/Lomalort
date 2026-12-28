@@ -44,6 +44,14 @@
   .sld-dot { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.4); flex-shrink: 0; }
   .sld-dot.active { background: #fff; }
 
+  /* Selector de talla */
+  .size-sel {
+    width: 100%; padding: 8px; margin-bottom: 8px; font-size: 14px;
+    background: #15162c; color: #fff; border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 6px; cursor: pointer;
+  }
+  .size-sel.size-err { border-color: #ff5c5c; box-shadow: 0 0 0 2px rgba(255,92,92,0.35); }
+
   /* Botón flotante del carrito */
   .cart-float-btn {
     position: fixed; bottom: 20px; right: 20px; background: #6c63ff; color: #fff;
@@ -160,12 +168,15 @@ const spiriatBackpackImgs = [
   ...Array.from({ length: 3 }, (_, i) => `img/store/5. spiriat backpack/spiriat backpack kid (${i + 1}).png`)
 ];
 
-// Catálogo: [id, nombre, precio, imágenes]
+// Tallas disponibles para la ropa (deben coincidir con las del Worker)
+const TEE_SIZES = ['S', 'M', 'L', 'XL', '2XL'];
+
+// Catálogo: [id, nombre, precio, imágenes, tallas (opcional)]
 // El id debe coincidir con el de la lista PRODUCTS del Worker.
-// El Worker usa los IDs de precio de Stripe para cobrar.
+// Si el producto tiene tallas, el cliente tiene que elegir una antes de agregarlo al carrito.
 const C = {
   'Adult Clothing': [
-    ['don-tuch-unisex-classic-tee', 'Don-Tuch Unisex Classic Tee', 25.00, itemImgs('6. don-tuch unisex classic tee', 'don-tuch unisex classic tee', 1)]
+    ['don-tuch-unisex-classic-tee', 'Don-Tuch Unisex Classic Tee', 25.00, itemImgs('6. don-tuch unisex classic tee', 'don-tuch unisex classic tee', 1), TEE_SIZES]
   ],
   "Kids' Clothing": [],
   'Accessories': [
@@ -180,11 +191,18 @@ const C = {
 const MAX_QTY = 10;
 let curTab = 'Accessories';
 
-// Carrito: [{ id, qty }]. Se ignoran carritos viejos guardados con el formato anterior.
+// Cada línea del carrito se identifica por producto + talla (si tiene)
+const lineKey = l => (l.size ? l.id + '|' + l.size : l.id);
+
+// Carrito: [{ id, size?, qty }]. Se ignoran carritos viejos con formato inválido.
 let cart = [];
 try {
-  cart = (JSON.parse(localStorage.getItem('lomalort_cart')) || [])
-    .filter(i => i && i.id && Number.isInteger(i.qty) && findProduct(i.id));
+  cart = (JSON.parse(localStorage.getItem('lomalort_cart')) || []).filter(i => {
+    if (!i || !i.id || !Number.isInteger(i.qty)) return false;
+    const p = findProduct(i.id);
+    if (!p) return false;
+    return p[4] && p[4].length ? p[4].includes(i.size) : true;
+  });
 } catch (e) {
   cart = [];
 }
@@ -209,8 +227,13 @@ function moveSlide(btn, dir) {
 function r() {
   tb.innerHTML = Object.keys(C).map(c => `<button class="${c === curTab ? 'on' : ''}" data-c="${c}">${c}</button>`).join('');
   
-  pd.innerHTML = C[curTab].map(([id, name, price, list]) => {
+  pd.innerHTML = C[curTab].map(([id, name, price, list, sizes]) => {
     const multi = list.length > 1;
+    const sizeSelect = sizes && sizes.length ? `
+      <select class="size-sel" id="size-${id}" aria-label="Size" onchange="this.classList.remove('size-err')">
+        <option value="">Select size</option>
+        ${sizes.map(s => `<option value="${s}">${s}</option>`).join('')}
+      </select>` : '';
     return `
       <article class="card">
         <div class="ph" data-imgs='${JSON.stringify(list)}' data-idx="0">
@@ -225,6 +248,7 @@ function r() {
           <h4>${name}</h4>
           <span class="pr">$${price.toFixed(2)} USD</span>
           <div class="lk">
+            ${sizeSelect}
             <button class="checkout-btn" style="width:100%; padding:8px; font-size:14px;" onclick="addToCart('${id}')">Add to Cart</button>
           </div>
         </div>
@@ -239,25 +263,39 @@ function toggleCart() {
 }
 
 function addToCart(id) {
-  if (!findProduct(id)) return;
-  const line = cart.find(i => i.id === id);
+  const p = findProduct(id);
+  if (!p) return;
+
+  // Si el producto tiene tallas, hay que elegir una
+  let size = '';
+  if (p[4] && p[4].length) {
+    const sel = document.getElementById('size-' + id);
+    size = sel ? sel.value : '';
+    if (!size) {
+      if (sel) { sel.classList.add('size-err'); sel.focus(); }
+      return;
+    }
+  }
+
+  const key = lineKey({ id, size });
+  const line = cart.find(i => lineKey(i) === key);
   if (line) line.qty = Math.min(line.qty + 1, MAX_QTY);
-  else cart.push({ id, qty: 1 });
+  else cart.push(size ? { id, size, qty: 1 } : { id, qty: 1 });
   updateCart();
   document.getElementById('cartDrawer').classList.add('open'); // Abre el carrito al agregar
 }
 
-function changeQty(id, delta) {
-  const line = cart.find(i => i.id === id);
+function changeQty(key, delta) {
+  const line = cart.find(i => lineKey(i) === key);
   if (!line) return;
   line.qty += delta;
-  if (line.qty < 1) return removeFromCart(id);
+  if (line.qty < 1) return removeFromCart(key);
   line.qty = Math.min(line.qty, MAX_QTY);
   updateCart();
 }
 
-function removeFromCart(id) {
-  cart = cart.filter(i => i.id !== id);
+function removeFromCart(key) {
+  cart = cart.filter(i => lineKey(i) !== key);
   updateCart();
 }
 
@@ -275,20 +313,21 @@ function updateCart() {
   
   let total = 0;
   container.innerHTML = cart.map(line => {
-    const [id, name, price] = findProduct(line.id);
+    const [, name, price] = findProduct(line.id);
+    const key = lineKey(line);
     total += price * line.qty;
     return `
       <div class="cart-item">
         <div class="cart-item-info">
-          <h5>${name}</h5>
+          <h5>${name}${line.size ? ' — Size ' + line.size : ''}</h5>
           <span>$${price.toFixed(2)} USD</span>
           <div class="qty">
-            <button type="button" onclick="changeQty('${id}', -1)">−</button>
+            <button type="button" onclick="changeQty('${key}', -1)">−</button>
             <b>${line.qty}</b>
-            <button type="button" onclick="changeQty('${id}', 1)">+</button>
+            <button type="button" onclick="changeQty('${key}', 1)">+</button>
           </div>
         </div>
-        <button class="cart-item-remove" onclick="removeFromCart('${id}')">🗑️</button>
+        <button class="cart-item-remove" onclick="removeFromCart('${key}')">🗑️</button>
       </div>
     `;
   }).join('');
@@ -309,7 +348,9 @@ async function checkoutCart() {
     const res = await fetch(WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: cart.map(i => ({ id: i.id, qty: i.qty })) })
+      body: JSON.stringify({
+        items: cart.map(i => ({ id: i.id, size: i.size || undefined, qty: i.qty }))
+      })
     });
     const data = await res.json();
     if (!res.ok || !data.url) throw new Error(data.error || 'Checkout error');
