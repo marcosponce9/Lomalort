@@ -141,7 +141,7 @@
 </div>
 
 <script>
-// URL de tu Worker de Cloudflare (la obtienes al desplegarlo). REEMPLAZAR:
+// URL de tu Worker de Cloudflare
 const WORKER_URL = 'https://lomalort-checkout.marcosponce1986.workers.dev';
 
 // Función para generar las rutas automáticas estándar
@@ -161,10 +161,12 @@ const spiriatBackpackImgs = [
 ];
 
 // Catálogo: [id, nombre, precio, imágenes]
-// El id debe coincidir con el de la lista PRODUCTS del Worker (worker.js).
-// Ya no se usan los links de Stripe: el Worker usa los IDs de precio.
+// El id debe coincidir con el de la lista PRODUCTS del Worker.
+// El Worker usa los IDs de precio de Stripe para cobrar.
 const C = {
-  'Adult Clothing': [],
+  'Adult Clothing': [
+    ['don-tuch-unisex-classic-tee', 'Don-Tuch Unisex Classic Tee', 25.00, itemImgs('6. don-tuch unisex classic tee', 'don-tuch unisex classic tee', 1)]
+  ],
   "Kids' Clothing": [],
   'Accessories': [
     ['marcux-desk-mat', 'Marcux Desk mat', 13.00, itemImgs('1. desk-mat marcux', 'desk-mat marcux', 6)],
